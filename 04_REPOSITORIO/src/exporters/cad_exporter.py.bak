@@ -1,0 +1,932 @@
+import os
+import sys
+import math
+import tempfile
+import subprocess
+import shutil
+from typing import Optional, Dict, Any, List
+
+import ezdxf
+from ezdxf import colors
+from ezdxf.enums import TextEntityAlignment
+
+
+def find_accoreconsole() -> Optional[str]:
+    """Localiza el motor de consola de AutoCAD para conversión nativa DWG."""
+    candidates = [
+        r"D:\AutoDesk\AutoCAD 2026\accoreconsole.exe",
+        r"C:\Program Files\Autodesk\AutoCAD 2026\accoreconsole.exe",
+        r"C:\Program Files\Autodesk\AutoCAD 2025\accoreconsole.exe",
+        r"C:\Program Files\Autodesk\AutoCAD 2024\accoreconsole.exe",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    try:
+        import winreg
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(root, r"Software\Autodesk\AutoCAD") as k:
+                    for i in range(winreg.QueryInfoKey(k)[0]):
+                        v = winreg.EnumKey(k, i)
+                        with winreg.OpenKey(k, v) as kv:
+                            for j in range(winreg.QueryInfoKey(kv)[0]):
+                                pname = winreg.EnumKey(kv, j)
+                                with winreg.OpenKey(kv, pname) as kp:
+                                    try:
+                                        sup = winreg.QueryValueEx(kp, "SupportFolder")[0]
+                                        c = os.path.join(os.path.dirname(os.path.normpath(sup)), "accoreconsole.exe")
+                                        if os.path.exists(c):
+                                            return c
+                                    except:
+                                        pass
+            except:
+                pass
+    except:
+        pass
+    return None
+
+
+def convert_dxf_to_native_dwg(dxf_path: str, dwg_path: str) -> bool:
+    """Convierte un archivo DXF a un DWG binario 100% nativo de Autodesk vía AutoCAD Core Engine."""
+    exe = find_accoreconsole()
+    if not exe:
+        return False
+
+    temp_dir = tempfile.gettempdir()
+    local_dxf = os.path.join(temp_dir, f"temp_wh_{os.getpid()}_in.dxf")
+    local_dwg = os.path.join(temp_dir, f"temp_wh_{os.getpid()}_out.dwg")
+    scr_file = os.path.join(temp_dir, f"convert_run_{os.getpid()}.scr")
+
+    try:
+        shutil.copyfile(dxf_path, local_dxf)
+        if os.path.exists(local_dwg):
+            os.remove(local_dwg)
+
+        dxf_fwd = local_dxf.replace("\\", "/")
+        dwg_fwd = local_dwg.replace("\\", "/")
+
+        with open(scr_file, "w", encoding="utf-8") as f:
+            f.write(f'FILEDIA 0\nDXFIN "{dxf_fwd}"\nSAVEAS 2018 "{dwg_fwd}"\nQUIT\n')
+
+        cmd = [exe, "/s", scr_file]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+
+        out_txt = res.stdout.lower() if res.stdout else ""
+        if "drawing discarded" in out_txt or "error was encountered" in out_txt:
+            print(f"[CAD Exporter] Error en accoreconsole al importar DXF:\n{res.stdout}")
+            return False
+
+        if os.path.exists(local_dwg) and os.path.getsize(local_dwg) > 50000:
+            shutil.copyfile(local_dwg, dwg_path)
+            try:
+                os.remove(local_dxf)
+                os.remove(local_dwg)
+                os.remove(scr_file)
+            except:
+                pass
+            return True
+    except Exception as e:
+        print(f"DWG conversion error: {e}")
+    return False
+
+
+def meters_to_feet_inches(meters: float) -> str:
+    total_inches = meters / 0.0254
+    feet = int(total_inches // 12)
+    inches = int(round(total_inches % 12))
+    if inches == 12:
+        feet += 1
+        inches = 0
+    return f"{feet}' - {inches}\""
+
+
+def find_template_dxf() -> Optional[str]:
+    """Localiza la plantilla oficial de lámina Hermosillo 90x60 cm con bloque y logo."""
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    candidates = [
+        os.path.join(base_dir, "assets", "templates", "HMO_A100_Template.dxf"),
+        os.path.join(tempfile.gettempdir(), "ref_output.dxf"),
+        r"C:\Users\alberto.sanchez\.gemini\antigravity\brain\81a78b79-848d-44e3-bd0b-85e27129dc91\assets\templates\HMO_A100_Template.dxf",
+    ]
+    for c in candidates:
+        if os.path.exists(c) and os.path.getsize(c) > 10000:
+            return c
+    return None
+
+
+def setup_cad_linetypes(doc):
+    """Asegura que los tipos de línea requeridos existan en la tabla linetypes de DXF para evitar rechazos en AutoCAD."""
+    standard_linetypes = [
+        ("CENTER", "Center ____ _ ____ _ ____ _ ____", [1.25, -0.25, 0.25, -0.25]),
+        ("DASHED", "Dashed __ __ __ __ __ __ __ __", [0.5, -0.25]),
+        ("HIDDEN", "Hidden __ __ __ __ __ __ __ __", [0.25, -0.125]),
+        ("PHANTOM", "Phantom ______  __  __  ______", [1.25, -0.25, 0.25, -0.25, 0.25, -0.25]),
+    ]
+    for lt_name, lt_desc, lt_pat in standard_linetypes:
+        if lt_name not in doc.linetypes:
+            try:
+                doc.linetypes.add(lt_name, pattern=lt_pat, description=lt_desc)
+            except Exception:
+                pass
+
+
+
+def sync_official_layout(lay, doc, warehouse, sheet_info: Optional[Dict[str, Any]] = None):
+    """
+    Sincroniza y limpia exhaustivamente el Layout de la plantilla Hermosillo para que
+    coincida 100% con los datos del membrete y tablas de la aplicación.
+    Elimina nubes de revisión, notas viejas de proyectos de referencia, y asigna
+    los metadatos del proyecto activo (nombre, cliente, clave, fecha, notas y áreas).
+    """
+    from datetime import datetime
+
+    info = sheet_info or {}
+    target_sheet_num = info.get("sheet_number") or getattr(warehouse, "sheet_number", "A100")
+    target_sheet_title = info.get("sheet_name") or info.get("sheet_title") or "ARCHITECTURAL PLAN"
+    target_sheet_sub = info.get("sheet_subtitle") or "PLANTA ARQUITECTÓNICA"
+    project_name = info.get("project_name") or getattr(warehouse, "project_name", "HMO_NAVE_INDUSTRIAL_01")
+    client_name = info.get("client_name") or "DIRECCIÓN DEL CLIENTE"
+    location = info.get("location") or "MONTERREY, NUEVO LEÓN, MÉXICO"
+    revision = str(info.get("revision", "0"))
+    date_str = info.get("date") or datetime.now().strftime("%d/%m/%Y")
+    drawn_by = info.get("drawn_by") or "HC"
+    checked_by = info.get("checked_by") or "IC"
+    project_no = info.get("project_no") or "00"
+    scale_str = info.get("scale_str") or "1:400"
+    scale_denom = float(info.get("scale_denom", 400))
+    w = float(warehouse.width_x)
+    l = float(warehouse.length_y)
+
+    # 1. Eliminar nubes de revisión (G-ANNO-REVC) y entidades obsoletas
+    unwanted_keywords = [
+        "DEMOLICIÓN", "DEMOLITION", "COMEDOR", "DINING", "COCINA", "KITCHEN",
+        "CAMBIOS", "NUBE", "CLOUD", "HYA", "AUTODESK DOCS", "PRESUPUESTO"
+    ]
+    to_delete = []
+    for e in lay:
+        layer = e.dxf.layer.upper()
+        if "REVC" in layer or (e.dxftype() == "INSERT" and "Family" in e.dxf.name):
+            to_delete.append(e)
+        elif layer == "G-ANNO-TEXT":
+            to_delete.append(e)
+        elif e.dxftype() in ("TEXT", "MTEXT"):
+            t = e.dxf.text if e.dxftype() == "TEXT" else e.text
+            if any(k in t.upper() for k in unwanted_keywords):
+                to_delete.append(e)
+
+    for e in to_delete:
+        try:
+            lay.delete_entity(e)
+        except:
+            pass
+
+    # 2. Mapeo y actualización de textos del membrete oficial Hermosillo
+    ref_drawings = [
+        ("DFS-G-C101 MACRO LOTE PLANTA DE CONJUNTO", "A100 - PLANTA ARQUITECTÓNICA"),
+        ("DFS-G-C101 MACRO LOTE SITE PLAN", "A100 - ARCHITECTURAL PLAN"),
+        ("DFS-G-A601 - PLANO DE ESPECIFICACIONES", "A110 - PLANTA DE CUBIERTA"),
+        ("DFS-G-A601 - SPECIFICATIONS PLAN", "A110 - ROOF PLAN"),
+        ("DFS-SG-A200 ELEVACIONES ARQUITECTONICAS", "A200 - ELEVACIONES ARQUITECTÓNICAS"),
+        ("DFS-SG-A200 ARCHITECTURAL FACADES", "A200 - ARCHITECTURAL ELEVATIONS"),
+        ("DFS-SG-A300 CORTES ARQUITECTONICOS", "A300 - CORTES ARQUITECTÓNICOS"),
+        ("DFS-SG-A300 ARCHITECTURAL SECTIONS", "A300 - ARCHITECTURAL SECTIONS"),
+        ("DFS-SG-C101 PLANTA DE CONJUNTO", "A600 - TABLAS DE ESPECIFICACIONES"),
+        ("DFS-SG-C101 SITE PLAN", "A600 - SPECIFICATIONS SHEET"),
+    ]
+
+    for e in lay:
+        if e.dxftype() in ("TEXT", "MTEXT"):
+            t = e.dxf.text if e.dxftype() == "TEXT" else e.text
+            t_clean = t.strip()
+
+            if "DANFOSS AMPLIACION" in t:
+                t = project_name
+            elif t_clean == "APODACA":
+                t = client_name
+            elif t_clean == "NUEVO LEON":
+                t = location
+            elif "DFS-SG-A100 - ARCHITECTURAL PLAN - REV A" in t:
+                t = f"{target_sheet_num} - {target_sheet_title} - REV {revision}"
+            elif "DFS-SG-A100" in t:
+                t = t.replace("DFS-SG-A100", target_sheet_num)
+            elif t_clean == "ARCHITECTURAL PLAN":
+                t = target_sheet_title
+            elif t_clean == "A" and e.dxf.layer == "G-ANNO-TTLB":
+                t = revision
+            elif t_clean.startswith("20/06/2023"):
+                t = date_str
+            elif t_clean == "HMO" and e.dxf.layer == "G-ANNO-TTLB":
+                t = project_no
+            elif t_clean == "13 D":
+                t = ""
+            elif "ESC.  1 : 100" in t:
+                t = f"ESC.  {scale_str}"
+            elif "SC.  1 : 100" in t:
+                t = f"SCALE  {scale_str}"
+            elif e.dxf.layer == "G-ANNO-SCHD":
+                if t_clean == "A":
+                    t = revision
+                elif t_clean == "20/06/2023":
+                    t = date_str
+                elif t_clean == "DD":
+                    t = "PRELIMINARY"
+            else:
+                for old_ref, new_ref in ref_drawings:
+                    if old_ref in t:
+                        t = t.replace(old_ref, new_ref)
+
+            if e.dxftype() == "TEXT":
+                e.dxf.text = t
+            else:
+                e.text = t
+
+    # 3. Insertar las notas oficiales de la app bajo el cuadro NOTAS / NOTES
+    default_notes = (
+        r'REFERENCIA DE DISEÑO EN BASE A PLANO "2026-10-23_SD Set" PROPORCIONADO POR CLIENTE.\P'
+        r'LA CIMENTACION SOLAMENTE ES ILUSTRATIVA.\P'
+        r'DESIGN REFERENCE BASED ON DRAWING "2026-10-23_SD Set" FOLDER, PROVIDED BY THE CLIENT.\P'
+        'FOUNDATION IS FOR ILLUSTRATION PURPOSES ONLY.'
+    )
+    notes_content = info.get("notes_text", "").strip()
+    if not notes_content:
+        notes_content = default_notes
+    else:
+        notes_content = notes_content.replace("\n", r"\P")
+
+    lay.add_mtext(
+        notes_content,
+        dxfattribs={
+            "layer": "A-ANNO-NOTE",
+            "char_height": 0.0022,
+            "insert": (0.704, 0.245, 0.0),
+            "width": 0.088
+        }
+    )
+
+    # 4. Insertar Cuadro de Áreas oficial coordinado con la nave (TABLA DE AREAS / AREA SCHEDULES)
+    area_m2 = w * l
+    area_sf = area_m2 * 10.7639104
+
+    tbl_x = 0.702
+    tbl_y = 0.262
+    tbl_w = 0.088
+    tbl_h = 0.030
+
+    lay.add_lwpolyline([
+        (tbl_x, tbl_y),
+        (tbl_x + tbl_w, tbl_y),
+        (tbl_x + tbl_w, tbl_y + tbl_h),
+        (tbl_x, tbl_y + tbl_h),
+        (tbl_x, tbl_y)
+    ], dxfattribs={"layer": "A-ANNO-NOTE"})
+
+    lay.add_line((tbl_x, tbl_y + 0.020), (tbl_x + tbl_w, tbl_y + 0.020), dxfattribs={"layer": "A-ANNO-NOTE"})
+    lay.add_line((tbl_x, tbl_y + 0.012), (tbl_x + tbl_w, tbl_y + 0.012), dxfattribs={"layer": "A-ANNO-NOTE"})
+    lay.add_line((tbl_x + 0.048, tbl_y), (tbl_x + 0.048, tbl_y + 0.012), dxfattribs={"layer": "A-ANNO-NOTE"})
+
+    lay.add_text("TABLA DE AREAS / AREA SCHEDULES", dxfattribs={"layer": "A-ANNO-NOTE", "height": 0.0024}).set_placement(
+        (tbl_x + tbl_w / 2.0, tbl_y + 0.024), align=TextEntityAlignment.MIDDLE_CENTER
+    )
+    lay.add_text(f"{project_name} / {project_name}", dxfattribs={"layer": "A-ANNO-NOTE", "height": 0.0020}).set_placement(
+        (tbl_x + tbl_w / 2.0, tbl_y + 0.015), align=TextEntityAlignment.MIDDLE_CENTER
+    )
+    lay.add_text("EDIFICIO PRINCIPAL / MAIN BUILDING", dxfattribs={"layer": "A-ANNO-NOTE", "height": 0.0018}).set_placement(
+        (tbl_x + 0.002, tbl_y + 0.006), align=TextEntityAlignment.MIDDLE_LEFT
+    )
+    lay.add_text(f"{area_m2:,.2f} m2 ({area_sf:,.0f} SF)", dxfattribs={"layer": "A-ANNO-NOTE", "height": 0.0018}).set_placement(
+        (tbl_x + 0.050, tbl_y + 0.006), align=TextEntityAlignment.MIDDLE_LEFT
+    )
+
+    # 5. Configurar el Viewport en el Layout
+    vps = [e for e in lay if e.dxftype() == "VIEWPORT" and e.dxf.id != 1]
+    if vps:
+        vp = vps[0]
+        vp.dxf.center = (0.35, 0.31, 0.0)
+        vp.dxf.width = 0.60
+        vp.dxf.height = 0.49
+        vp.dxf.view_center_point = (w / 2.0, l / 2.0, 0.0)
+        vp.dxf.view_height = 0.49 * scale_denom
+        vp.dxf.status = 2
+        vp.dxf.flags = 32768
+    else:
+        try:
+            lay.add_viewport(
+                center=(0.35, 0.31),
+                size=(0.60, 0.49),
+                view_center_point=(w / 2.0, l / 2.0),
+                view_height=0.49 * scale_denom,
+                status=2,
+                dxfattribs={"layer": "G-ANNO-NPLT"}
+            )
+        except Exception as e_vp:
+            print(f"[CAD Exporter] Error creando viewport: {e_vp}")
+
+
+def export_warehouse_to_cad(warehouse, filepath: str, sheet_info: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Exporta el diseño paramétrico de la nave industrial a un archivo CAD (DXF o DWG binario nativo)
+    compatible con Autodesk AutoCAD, Civil 3D y Revit.
+    Utiliza la plantilla oficial Hermosillo (90 x 60 cm) con el membrete oficial y logotipo,
+    generando:
+    1. Espacio Modelo (1:1 en metros) con toda la nave, muros con juntas de esquina, cotas dobles y tags.
+    2. Espacio Papel (Layout 90x60 cm) con el membrete Hermosillo oficial escalado y Viewport activo.
+    """
+    tmpl_path = find_template_dxf()
+    has_template = False
+    if tmpl_path and os.path.exists(tmpl_path):
+        try:
+            doc = ezdxf.readfile(tmpl_path)
+            has_template = True
+        except Exception as e:
+            print(f"[CAD Exporter] No se pudo leer plantilla: {e}")
+            has_template = False
+
+    if not has_template:
+        doc = ezdxf.new("R2018", setup=True)
+
+    setup_cad_linetypes(doc)
+
+    msp = doc.modelspace()
+    if has_template:
+        # Limpiar geometría de ejemplo previa en ModelSpace
+        for e in list(msp):
+            try:
+                msp.delete_entity(e)
+            except:
+                pass
+
+    # 1. Definición de Capas Estándar CAD
+    layers = [
+        ("A-GRID", colors.GRAY, "CENTER"),
+        ("A-WALL-EXTR", colors.WHITE, "CONTINUOUS"),
+        ("A-WALL-JOINTS", colors.CYAN, "CONTINUOUS"),
+        ("S-COLS", colors.GREEN, "CONTINUOUS"),
+        ("A-DOOR", colors.MAGENTA, "CONTINUOUS"),
+        ("A-ROOF-RIDGE", colors.BLUE, "DASHED"),
+        ("A-DIMS", colors.RED, "CONTINUOUS"),
+        ("A-ANNO", colors.WHITE, "CONTINUOUS"),
+        ("A-ANNO-TAGS", colors.CYAN, "CONTINUOUS"),
+        ("A-ANNO-SECT", colors.CYAN, "CONTINUOUS"),
+        ("A-ANNO-ELEV", colors.CYAN, "CONTINUOUS"),
+        ("A-ANNO-TITL", colors.WHITE, "CONTINUOUS"),
+        ("A-BORD", colors.WHITE, "CONTINUOUS"),
+        ("A-TTLB", colors.WHITE, "CONTINUOUS"),
+        ("A-NOTE", colors.YELLOW, "CONTINUOUS"),
+        ("A-TABL", colors.CYAN, "CONTINUOUS"),
+        ("VIEWPORT", colors.WHITE, "CONTINUOUS"),
+        ("G-ANNO-NPLT", colors.GRAY, "CONTINUOUS"),
+    ]
+
+    for name, col, ltype in layers:
+        if name not in doc.layers:
+            layer = doc.layers.add(name)
+            layer.color = col
+            if ltype != "CONTINUOUS" and ltype in doc.linetypes:
+                layer.linetype = ltype
+
+    w = float(warehouse.width_x)
+    l = float(warehouse.length_y)
+    is_tu = "tilt" in str(getattr(warehouse, 'wall_system', 'tilt')).lower()
+    wall_th = float(warehouse.get_wall_thickness()) if hasattr(warehouse, 'get_wall_thickness') else (0.1778 if is_tu else 0.2032)
+
+    tu_off_cad = float(getattr(warehouse, 'front_grid_offset', 0.0) or 0.0) if is_tu else 0.0
+    lat_off = float(getattr(warehouse, 'lateral_grid_offset', 0.0) or 0.0) if is_tu else 0.4572
+    front_off = 0.0 if is_tu else float(getattr(warehouse, 'front_grid_offset', 0.4572) or 0.4572)
+
+    # 2. Ejes Estructurales y Burbujas
+    grids = warehouse.calculate_grids()
+    grids_x = grids["Grids_X"]
+    grids_y = grids["Grids_Y"]
+
+    bubble_radius = 0.85
+    ext_dist = 2.5
+    dim_clearance_y = 12.0
+    dim_clearance_x = 12.0
+
+    # Ejes X (Verticales en planta, dirección Y)
+    for g in grids_x:
+        x = float(g.coordinate)
+        y_start = -ext_dist
+        y_end = l + ext_dist + dim_clearance_y
+        msp.add_line((x, y_start), (x, y_end), dxfattribs={"layer": "A-GRID"})
+
+        for y_bub in (y_start - bubble_radius, y_end + bubble_radius):
+            msp.add_circle((x, y_bub), bubble_radius, dxfattribs={"layer": "A-GRID"})
+            msp.add_circle((x, y_bub), bubble_radius * 0.85, dxfattribs={"layer": "A-GRID"})
+            msp.add_text(
+                g.name,
+                dxfattribs={"layer": "A-GRID", "height": 0.8}
+            ).set_placement((x, y_bub), align=TextEntityAlignment.MIDDLE_CENTER)
+
+    # Ejes Y (Horizontales en planta, dirección X)
+    for g in grids_y:
+        y = float(g.coordinate)
+        x_start = -ext_dist - dim_clearance_x
+        x_end = w + ext_dist
+        msp.add_line((x_start, y), (x_end, y), dxfattribs={"layer": "A-GRID"})
+
+        for x_bub in (x_start - bubble_radius, x_end + bubble_radius):
+            msp.add_circle((x_bub, y), bubble_radius, dxfattribs={"layer": "A-GRID"})
+            msp.add_circle((x_bub, y), bubble_radius * 0.85, dxfattribs={"layer": "A-GRID"})
+            msp.add_text(
+                g.name,
+                dxfattribs={"layer": "A-GRID", "height": 0.8}
+            ).set_placement((x_bub, y), align=TextEntityAlignment.MIDDLE_CENTER)
+
+    # 3. Muros Perimetrales Panel por Panel con Espesor Real y Separación de Junta en Esquinas
+    y_sur_int = -front_off
+    y_sur_ext = y_sur_int - wall_th
+    y_norte_int = l + front_off
+    y_norte_ext = y_norte_int + wall_th
+    x_poniente_int = -lat_off
+    x_poniente_ext = x_poniente_int - wall_th
+    x_oriente_int = w + lat_off
+    x_oriente_ext = x_oriente_int + wall_th
+
+    pieces = max(1, getattr(warehouse, 'walls_per_bay', 2))
+    nx_bays = len(grids_x) - 1
+    ny_bays = len(grids_y) - 1
+
+    joint_gap = getattr(warehouse, 'tilt_up_joint', 0.019) if is_tu else getattr(warehouse, 'vertical_joint', 0.019)
+    if not joint_gap or joint_gap <= 0:
+        joint_gap = 0.019
+    half_j = joint_gap / 2.0
+
+    # A) Fachada Norte (Horizontal): Deja la separación de 19mm en las esquinas
+    for i in range(nx_bays):
+        xa = (x_poniente_int + joint_gap) if i == 0 else (grids_x[i].coordinate + tu_off_cad)
+        xb = (x_oriente_int - joint_gap) if i == nx_bays - 1 else (grids_x[i + 1].coordinate + tu_off_cad)
+        dx = (xb - xa) / pieces
+        for s in range(pieces):
+            x0 = xa + s * dx
+            x1 = xa + (s + 1) * dx
+
+            p_start = x0 if (i == 0 and s == 0) else (x0 + half_j)
+            p_end = x1 if (i == nx_bays - 1 and s == pieces - 1) else (x1 - half_j)
+
+            pts_panel = [
+                (p_start, y_norte_int),
+                (p_end, y_norte_int),
+                (p_end, y_norte_ext),
+                (p_start, y_norte_ext),
+                (p_start, y_norte_int)
+            ]
+            msp.add_lwpolyline(pts_panel, dxfattribs={"layer": "A-WALL-EXTR"})
+            if not (i == nx_bays - 1 and s == pieces - 1):
+                pts_joint = [
+                    (x1 - half_j, y_norte_int),
+                    (x1 + half_j, y_norte_int),
+                    (x1 + half_j, y_norte_ext),
+                    (x1 - half_j, y_norte_ext),
+                    (x1 - half_j, y_norte_int)
+                ]
+                msp.add_lwpolyline(pts_joint, dxfattribs={"layer": "A-WALL-JOINTS"})
+
+    # B) Fachada Sur (Horizontal): Deja la separación de 19mm en las esquinas
+    for i in range(nx_bays):
+        xa = (x_poniente_int + joint_gap) if i == 0 else (grids_x[i].coordinate + tu_off_cad)
+        xb = (x_oriente_int - joint_gap) if i == nx_bays - 1 else (grids_x[i + 1].coordinate + tu_off_cad)
+        dx = (xb - xa) / pieces
+        for s in range(pieces):
+            x0 = xa + s * dx
+            x1 = xa + (s + 1) * dx
+
+            p_start = x0 if (i == 0 and s == 0) else (x0 + half_j)
+            p_end = x1 if (i == nx_bays - 1 and s == pieces - 1) else (x1 - half_j)
+
+            pts_panel = [
+                (p_start, y_sur_ext),
+                (p_end, y_sur_ext),
+                (p_end, y_sur_int),
+                (p_start, y_sur_int),
+                (p_start, y_sur_ext)
+            ]
+            msp.add_lwpolyline(pts_panel, dxfattribs={"layer": "A-WALL-EXTR"})
+            if not (i == nx_bays - 1 and s == pieces - 1):
+                pts_joint = [
+                    (x1 - half_j, y_sur_ext),
+                    (x1 + half_j, y_sur_ext),
+                    (x1 + half_j, y_sur_int),
+                    (x1 - half_j, y_sur_int),
+                    (x1 - half_j, y_sur_ext)
+                ]
+                msp.add_lwpolyline(pts_joint, dxfattribs={"layer": "A-WALL-JOINTS"})
+
+    # C) Fachada Poniente (Vertical): Corre continuo de y_sur_ext a y_norte_ext
+    for j in range(ny_bays):
+        ya = y_sur_ext if j == 0 else (grids_y[j].coordinate + tu_off_cad)
+        yb = y_norte_ext if j == ny_bays - 1 else (grids_y[j + 1].coordinate + tu_off_cad)
+        dy = (yb - ya) / pieces
+        for s in range(pieces):
+            y0 = ya + s * dy
+            y1 = ya + (s + 1) * dy
+
+            p_start = y0 if (j == 0 and s == 0) else (y0 + half_j)
+            p_end = y1 if (j == ny_bays - 1 and s == pieces - 1) else (y1 - half_j)
+
+            pts_panel = [
+                (x_poniente_ext, p_start),
+                (x_poniente_int, p_start),
+                (x_poniente_int, p_end),
+                (x_poniente_ext, p_end),
+                (x_poniente_ext, p_start)
+            ]
+            msp.add_lwpolyline(pts_panel, dxfattribs={"layer": "A-WALL-EXTR"})
+            if not (j == ny_bays - 1 and s == pieces - 1):
+                pts_joint = [
+                    (x_poniente_ext, y1 - half_j),
+                    (x_poniente_int, y1 - half_j),
+                    (x_poniente_int, y1 + half_j),
+                    (x_poniente_ext, y1 + half_j),
+                    (x_poniente_ext, y1 - half_j)
+                ]
+                msp.add_lwpolyline(pts_joint, dxfattribs={"layer": "A-WALL-JOINTS"})
+
+    # D) Fachada Oriente (Vertical): Corre continuo de y_sur_ext a y_norte_ext
+    for j in range(ny_bays):
+        ya = y_sur_ext if j == 0 else (grids_y[j].coordinate + tu_off_cad)
+        yb = y_norte_ext if j == ny_bays - 1 else (grids_y[j + 1].coordinate + tu_off_cad)
+        dy = (yb - ya) / pieces
+        for s in range(pieces):
+            y0 = ya + s * dy
+            y1 = ya + (s + 1) * dy
+
+            p_start = y0 if (j == 0 and s == 0) else (y0 + half_j)
+            p_end = y1 if (j == ny_bays - 1 and s == pieces - 1) else (y1 - half_j)
+
+            pts_panel = [
+                (x_oriente_int, p_start),
+                (x_oriente_ext, p_start),
+                (x_oriente_ext, p_end),
+                (x_oriente_int, p_end),
+                (x_oriente_int, p_start)
+            ]
+            msp.add_lwpolyline(pts_panel, dxfattribs={"layer": "A-WALL-EXTR"})
+            if not (j == ny_bays - 1 and s == pieces - 1):
+                pts_joint = [
+                    (x_oriente_int, y1 - half_j),
+                    (x_oriente_ext, y1 - half_j),
+                    (x_oriente_ext, y1 + half_j),
+                    (x_oriente_int, y1 + half_j),
+                    (x_oriente_int, y1 - half_j)
+                ]
+                msp.add_lwpolyline(pts_joint, dxfattribs={"layer": "A-WALL-JOINTS"})
+
+    # 4. Columnas Estructurales
+    col_size = 0.45
+    half_col = col_size / 2.0
+    nx = len(grids_x)
+    ny = len(grids_y)
+
+    for i, gx in enumerate(grids_x):
+        is_edge_x = (i == 0 or i == nx - 1)
+        for j, gy in enumerate(grids_y):
+            is_edge_y = (j == 0 or j == ny - 1)
+            is_perimeter = is_edge_x or is_edge_y
+
+            if is_tu:
+                if is_perimeter:
+                    continue
+                cx = gx.coordinate
+                cy = gy.coordinate
+                pts_col = [
+                    (cx - half_col, cy - half_col),
+                    (cx + half_col, cy - half_col),
+                    (cx + half_col, cy + half_col),
+                    (cx - half_col, cy + half_col),
+                    (cx - half_col, cy - half_col)
+                ]
+                msp.add_lwpolyline(pts_col, dxfattribs={"layer": "S-COLS"})
+            else:
+                cx = gx.coordinate
+                cy = gy.coordinate
+                c_size = col_size if ((is_edge_x and is_edge_y) or (not is_perimeter)) else 0.35
+                h_c = c_size / 2.0
+                pts_col = [
+                    (cx - h_c, cy - h_c),
+                    (cx + h_c, cy - h_c),
+                    (cx + h_c, cy + h_c),
+                    (cx - h_c, cy + h_c),
+                    (cx - h_c, cy - h_c)
+                ]
+                msp.add_lwpolyline(pts_col, dxfattribs={"layer": "S-COLS"})
+
+    # 5. Vanos Emplazados (Docks, Cortinas, Puertas, Ventanas, Knock-outs)
+    placed_ops = getattr(warehouse, 'placed_wall_openings', [])
+    for op in placed_ops:
+        facade = op.get("facade", "").upper()
+        dist = float(op.get("dist", 0.0))
+        wm = float(op.get("width_m", 1.20))
+        op_type = op.get("opening_type", "")
+        label = op.get("label", op_type) or op_type
+
+        f_clean = str(facade).strip().upper()
+        if any(k in f_clean for k in ("PONIENTE", "OESTE", "WEST")) or f_clean in ("1", "W") or f_clean.startswith("EJE 1"):
+            u0 = dist - wm / 2.0
+            u1 = dist + wm / 2.0
+            box = [(x_poniente_ext, u0), (x_poniente_int, u0), (x_poniente_int, u1), (x_poniente_ext, u1), (x_poniente_ext, u0)]
+            msp.add_lwpolyline(box, dxfattribs={"layer": "A-DOOR"})
+        elif any(k in f_clean for k in ("ORIENTE", "ESTE", "EAST")):
+            u0 = dist - wm / 2.0
+            u1 = dist + wm / 2.0
+            box = [(x_oriente_int, u0), (x_oriente_ext, u0), (x_oriente_ext, u1), (x_oriente_int, u1), (x_oriente_int, u0)]
+            msp.add_lwpolyline(box, dxfattribs={"layer": "A-DOOR"})
+        elif any(k in f_clean for k in ("SUR", "SOUTH")) or f_clean in ("A", "S") or f_clean.startswith("EJE A"):
+            u0 = dist - wm / 2.0
+            u1 = dist + wm / 2.0
+            box = [(u0, y_sur_ext), (u1, y_sur_ext), (u1, y_sur_int), (u0, y_sur_int), (u0, y_sur_ext)]
+            msp.add_lwpolyline(box, dxfattribs={"layer": "A-DOOR"})
+        elif any(k in f_clean for k in ("NORTE", "NORTH")) or f_clean in ("N",):
+            u0 = dist - wm / 2.0
+            u1 = dist + wm / 2.0
+            box = [(u0, y_norte_int), (u1, y_norte_int), (u1, y_norte_ext), (u0, y_norte_ext), (u0, y_norte_int)]
+            msp.add_lwpolyline(box, dxfattribs={"layer": "A-DOOR"})
+
+    # 6. Cumbrera a dos aguas (Línea de Ridge en centro)
+    if w <= l:
+        msp.add_line((w / 2.0, 0), (w / 2.0, l), dxfattribs={"layer": "A-ROOF-RIDGE"})
+    else:
+        msp.add_line((0, l / 2.0), (w, l / 2.0), dxfattribs={"layer": "A-ROOF-RIDGE"})
+
+    # 7. COTAS DOBLES COMPLETAS (A-DIMS) - Métrico e Imperial
+    tick_len = 0.45
+
+    # A) Cotas Horizontales (Arriba / Norte)
+    y_dim_bay = l + ext_dist + 3.0
+    y_dim_tot = l + ext_dist + 7.5
+
+    if len(grids_x) > 1:
+        x_first = grids_x[0].coordinate
+        x_last = grids_x[-1].coordinate
+        msp.add_line((x_first, y_dim_bay), (x_last, y_dim_bay), dxfattribs={"layer": "A-DIMS"})
+
+        for i in range(len(grids_x) - 1):
+            xa = grids_x[i].coordinate
+            xb = grids_x[i + 1].coordinate
+            msp.add_line((xa - tick_len, y_dim_bay - tick_len), (xa + tick_len, y_dim_bay + tick_len), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((xb - tick_len, y_dim_bay - tick_len), (xb + tick_len, y_dim_bay + tick_len), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((xa, y_norte_ext), (xa, y_dim_bay + 0.8), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((xb, y_norte_ext), (xb, y_dim_bay + 0.8), dxfattribs={"layer": "A-DIMS"})
+
+            dist_m = xb - xa
+            mid_x = (xa + xb) / 2.0
+            msp.add_text(f"{dist_m:.2f} m", dxfattribs={"layer": "A-DIMS", "height": 0.85}).set_placement(
+                (mid_x, y_dim_bay + 0.45), align=TextEntityAlignment.BOTTOM_CENTER
+            )
+            msp.add_text(meters_to_feet_inches(dist_m), dxfattribs={"layer": "A-DIMS", "height": 0.70}).set_placement(
+                (mid_x, y_dim_bay - 0.40), align=TextEntityAlignment.TOP_CENTER
+            )
+
+        # Cota total horizontal X
+        tot_dist_x = abs(x_last - x_first)
+        msp.add_line((x_first, y_dim_tot), (x_last, y_dim_tot), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_first - tick_len, y_dim_tot - tick_len), (x_first + tick_len, y_dim_tot + tick_len), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_last - tick_len, y_dim_tot - tick_len), (x_last + tick_len, y_dim_tot + tick_len), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_first, y_dim_bay), (x_first, y_dim_tot + 0.8), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_last, y_dim_bay), (x_last, y_dim_tot + 0.8), dxfattribs={"layer": "A-DIMS"})
+
+        mid_tot_x = (x_first + x_last) / 2.0
+        msp.add_text(f"{tot_dist_x:.2f} m", dxfattribs={"layer": "A-DIMS", "height": 1.0}).set_placement(
+            (mid_tot_x, y_dim_tot + 0.50), align=TextEntityAlignment.BOTTOM_CENTER
+        )
+        msp.add_text(meters_to_feet_inches(tot_dist_x), dxfattribs={"layer": "A-DIMS", "height": 0.80}).set_placement(
+            (mid_tot_x, y_dim_tot - 0.40), align=TextEntityAlignment.TOP_CENTER
+        )
+
+    # B) Cotas Verticales (Izquierda / Poniente)
+    x_dim_bay = -ext_dist - 3.0
+    x_dim_tot = -ext_dist - 7.5
+
+    if len(grids_y) > 1:
+        y_first = grids_y[0].coordinate
+        y_last = grids_y[-1].coordinate
+        msp.add_line((x_dim_bay, y_first), (x_dim_bay, y_last), dxfattribs={"layer": "A-DIMS"})
+
+        for j in range(len(grids_y) - 1):
+            ya = grids_y[j].coordinate
+            yb = grids_y[j + 1].coordinate
+            msp.add_line((x_dim_bay - tick_len, ya - tick_len), (x_dim_bay + tick_len, ya + tick_len), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((x_dim_bay - tick_len, yb - tick_len), (x_dim_bay + tick_len, yb + tick_len), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((x_poniente_ext, ya), (x_dim_bay - 0.8, ya), dxfattribs={"layer": "A-DIMS"})
+            msp.add_line((x_poniente_ext, yb), (x_dim_bay - 0.8, yb), dxfattribs={"layer": "A-DIMS"})
+
+            dist_my = abs(yb - ya)
+            mid_y = (ya + yb) / 2.0
+            msp.add_text(f"{dist_my:.2f} m", dxfattribs={"layer": "A-DIMS", "height": 0.85, "rotation": 90.0}).set_placement(
+                (x_dim_bay - 0.45, mid_y), align=TextEntityAlignment.BOTTOM_CENTER
+            )
+            msp.add_text(meters_to_feet_inches(dist_my), dxfattribs={"layer": "A-DIMS", "height": 0.70, "rotation": 90.0}).set_placement(
+                (x_dim_bay + 0.40, mid_y), align=TextEntityAlignment.TOP_CENTER
+            )
+
+        # Cota total vertical Y
+        tot_dist_y = abs(y_last - y_first)
+        msp.add_line((x_dim_tot, y_first), (x_dim_tot, y_last), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_dim_tot - tick_len, y_first - tick_len), (x_dim_tot + tick_len, y_first + tick_len), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_dim_tot - tick_len, y_last - tick_len), (x_dim_tot + tick_len, y_last + tick_len), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_dim_bay, y_first), (x_dim_tot - 0.8, y_first), dxfattribs={"layer": "A-DIMS"})
+        msp.add_line((x_dim_bay, y_last), (x_dim_tot - 0.8, y_last), dxfattribs={"layer": "A-DIMS"})
+
+        mid_tot_y = (y_first + y_last) / 2.0
+        msp.add_text(f"{tot_dist_y:.2f} m", dxfattribs={"layer": "A-DIMS", "height": 1.0, "rotation": 90.0}).set_placement(
+            (x_dim_tot - 0.50, mid_tot_y), align=TextEntityAlignment.BOTTOM_CENTER
+        )
+        msp.add_text(meters_to_feet_inches(tot_dist_y), dxfattribs={"layer": "A-DIMS", "height": 0.80, "rotation": 90.0}).set_placement(
+            (x_dim_tot + 0.40, mid_tot_y), align=TextEntityAlignment.TOP_CENTER
+        )
+
+    # 8. TAGS DE DOCUMENTACIÓN (A-ANNO-TAGS)
+    def add_tag(cx, cy, txt, bw=2.4, bh=1.2):
+        hw = bw / 2.0
+        hh = bh / 2.0
+        box = [(cx - hw, cy - hh), (cx + hw, cy - hh), (cx + hw, cy + hh), (cx - hw, cy + hh), (cx - hw, cy - hh)]
+        msp.add_lwpolyline(box, dxfattribs={"layer": "A-ANNO-TAGS"})
+        msp.add_text(txt, dxfattribs={"layer": "A-ANNO-TAGS", "height": 0.65}).set_placement(
+            (cx, cy), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+
+    # Tags de Muro W-01 en las cuatro fachadas
+    add_tag(x_poniente_ext - 1.8, l / 2.0, "W-01")
+    add_tag(x_oriente_ext + 1.8, l / 2.0, "W-01")
+    add_tag(w * 0.18, y_sur_ext - 1.8, "W-01")
+    add_tag(w * 0.18, y_norte_ext + 1.8, "W-01")
+
+    # Tags de Vanos
+    for idx_op, op in enumerate(placed_ops):
+        facade = op.get("facade", "").upper()
+        dist = float(op.get("dist", 0.0))
+        label = op.get("label") or f"D-{idx_op+1:02d}"
+        f_clean = str(facade).strip().upper()
+        if any(k in f_clean for k in ("SUR", "SOUTH")) or f_clean in ("A", "S"):
+            add_tag(dist, y_sur_ext - 2.8, label)
+        elif any(k in f_clean for k in ("NORTE", "NORTH")):
+            add_tag(dist, y_norte_ext + 2.8, label)
+        elif any(k in f_clean for k in ("PONIENTE", "WEST")):
+            add_tag(x_poniente_ext - 2.8, dist, label)
+        elif any(k in f_clean for k in ("ORIENTE", "EAST")):
+            add_tag(x_oriente_ext + 2.8, dist, label)
+
+    # 9. SÍMBOLOS DE CORTE REVIT OFICIALES (A-ANNO-SECT)
+    # A) Corte Longitudinal (2 / A300)
+    y_cut_long = l * 0.42
+    x_cut_start = -ext_dist - 1.5
+    x_cut_end = w + ext_dist + 1.5
+    msp.add_line((x_cut_start, y_cut_long), (x_cut_end, y_cut_long), dxfattribs={"layer": "A-ANNO-SECT", "linetype": "DASHED"})
+
+    for x_head in (x_cut_start, x_cut_end):
+        r_head = 1.3
+        msp.add_circle((x_head, y_cut_long), r_head, dxfattribs={"layer": "A-ANNO-SECT"})
+        msp.add_line((x_head - r_head, y_cut_long), (x_head + r_head, y_cut_long), dxfattribs={"layer": "A-ANNO-SECT"})
+        msp.add_text("2", dxfattribs={"layer": "A-ANNO-SECT", "height": 0.65}).set_placement(
+            (x_head, y_cut_long + 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        msp.add_text("A300", dxfattribs={"layer": "A-ANNO-SECT", "height": 0.50}).set_placement(
+            (x_head, y_cut_long - 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        arrow = [
+            (x_head, y_cut_long + r_head),
+            (x_head - 0.7, y_cut_long + r_head + 1.2),
+            (x_head + 0.7, y_cut_long + r_head + 1.2),
+            (x_head, y_cut_long + r_head)
+        ]
+        msp.add_lwpolyline(arrow, dxfattribs={"layer": "A-ANNO-SECT"})
+
+    # B) Corte Transversal (1 / A300)
+    x_cut_trans = w * 0.48
+    y_cut_t_start = -ext_dist - 1.5
+    y_cut_t_end = l + ext_dist + 1.5
+    msp.add_line((x_cut_trans, y_cut_t_start), (x_cut_trans, y_cut_t_end), dxfattribs={"layer": "A-ANNO-SECT", "linetype": "DASHED"})
+
+    for y_head in (y_cut_t_start, y_cut_t_end):
+        r_head = 1.3
+        msp.add_circle((x_cut_trans, y_head), r_head, dxfattribs={"layer": "A-ANNO-SECT"})
+        msp.add_line((x_cut_trans - r_head, y_head), (x_cut_trans + r_head, y_head), dxfattribs={"layer": "A-ANNO-SECT"})
+        msp.add_text("1", dxfattribs={"layer": "A-ANNO-SECT", "height": 0.65}).set_placement(
+            (x_cut_trans, y_head + 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        msp.add_text("A300", dxfattribs={"layer": "A-ANNO-SECT", "height": 0.50}).set_placement(
+            (x_cut_trans, y_head - 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        arrow = [
+            (x_cut_trans + r_head, y_head),
+            (x_cut_trans + r_head + 1.2, y_head - 0.7),
+            (x_cut_trans + r_head + 1.2, y_head + 0.7),
+            (x_cut_trans + r_head, y_head)
+        ]
+        msp.add_lwpolyline(arrow, dxfattribs={"layer": "A-ANNO-SECT"})
+
+    # 10. SÍMBOLOS DE ELEVACIÓN REVIT OFICIALES (A-ANNO-ELEV)
+    def add_elev_symbol(cx, cy, view_num, sheet_num, dir_vec):
+        r_el = 1.3
+        msp.add_circle((cx, cy), r_el, dxfattribs={"layer": "A-ANNO-ELEV"})
+        msp.add_line((cx - r_el, cy), (cx + r_el, cy), dxfattribs={"layer": "A-ANNO-ELEV"})
+        msp.add_text(view_num, dxfattribs={"layer": "A-ANNO-ELEV", "height": 0.65}).set_placement(
+            (cx, cy + 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        msp.add_text(sheet_num, dxfattribs={"layer": "A-ANNO-ELEV", "height": 0.50}).set_placement(
+            (cx, cy - 0.55), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        dx_v, dy_v = dir_vec
+        arrow_tip = (cx + dx_v * (r_el + 1.3), cy + dy_v * (r_el + 1.3))
+        perp_x, perp_y = -dy_v * 0.7, dx_v * 0.7
+        base_a = (cx + dx_v * r_el + perp_x, cy + dy_v * r_el + perp_y)
+        base_b = (cx + dx_v * r_el - perp_x, cy + dy_v * r_el - perp_y)
+        msp.add_lwpolyline([arrow_tip, base_a, base_b, arrow_tip], dxfattribs={"layer": "A-ANNO-ELEV"})
+
+    add_elev_symbol(w * 0.20, y_sur_ext - 5.5, "4", "A200", (0.0, 1.0))
+    add_elev_symbol(x_poniente_ext - 5.5, l * 0.40, "1", "A200", (1.0, 0.0))
+    add_elev_symbol(w * 0.80, y_norte_ext + 11.5, "2", "A200", (0.0, -1.0))
+    add_elev_symbol(x_oriente_ext + 5.5, l * 0.60, "3", "A200", (-1.0, 0.0))
+
+    # 11. TÍTULO OFICIAL DE VISTA REVIT (A-ANNO-TITL)
+    scale_label = (sheet_info.get("scale_str", "1:400") if sheet_info else "1:400").upper()
+    title_px = 0.0
+    title_py = y_sur_ext - 14.0
+    r_tit = 2.4
+    msp.add_circle((title_px, title_py), r_tit, dxfattribs={"layer": "A-ANNO-TITL"})
+    msp.add_line((title_px - r_tit, title_py), (title_px + r_tit, title_py), dxfattribs={"layer": "A-ANNO-TITL"})
+    msp.add_text("1", dxfattribs={"layer": "A-ANNO-TITL", "height": 1.2}).set_placement(
+        (title_px, title_py + 1.0), align=TextEntityAlignment.MIDDLE_CENTER
+    )
+    msp.add_text("A100", dxfattribs={"layer": "A-ANNO-TITL", "height": 0.85}).set_placement(
+        (title_px, title_py - 1.0), align=TextEntityAlignment.MIDDLE_CENTER
+    )
+    line_w = 48.0
+    msp.add_line((title_px + r_tit, title_py), (title_px + r_tit + line_w, title_py), dxfattribs={"layer": "A-ANNO-TITL"})
+    msp.add_text("PLANTA ARQUITECTÓNICA", dxfattribs={"layer": "A-ANNO-TITL", "height": 1.8}).set_placement(
+        (title_px + r_tit + 1.5, title_py + 1.2), align=TextEntityAlignment.BOTTOM_LEFT
+    )
+    msp.add_text("OVERALL FLOOR PLAN", dxfattribs={"layer": "A-ANNO-TITL", "height": 1.1}).set_placement(
+        (title_px + r_tit + 1.5, title_py - 1.6), align=TextEntityAlignment.TOP_LEFT
+    )
+    msp.add_text(f"ESC. {scale_label}", dxfattribs={"layer": "A-ANNO-TITL", "height": 0.95}).set_placement(
+        (title_px + r_tit + line_w, title_py - 1.6), align=TextEntityAlignment.TOP_RIGHT
+    )
+
+    # 12. CONFIGURACIÓN DEL ESPACIO PAPEL / LAYOUT OFICIAL (90 x 60 cm)
+    scale_denom = 400.0
+    if sheet_info and "scale_str" in sheet_info:
+        try:
+            parts = str(sheet_info["scale_str"]).split(":")
+            if len(parts) == 2:
+                scale_denom = float(parts[1])
+        except:
+            scale_denom = 400.0
+
+    target_sheet_num = sheet_info.get("sheet_number", "A100") if sheet_info else "A100"
+    target_sheet_title = sheet_info.get("sheet_title", "ARCHITECTURAL PLAN") if sheet_info else "ARCHITECTURAL PLAN"
+    target_proj_name = sheet_info.get("project_name", getattr(warehouse, 'project_name', 'HMO_NAVE_INDUSTRIAL_01')) if sheet_info else getattr(warehouse, 'project_name', 'HMO_NAVE_INDUSTRIAL_01')
+
+    if has_template:
+        lay = doc.layouts.get("Layout1") or doc.layouts.get("A100 - PLANTA")
+        if lay:
+            sync_official_layout(lay, doc, warehouse, sheet_info)
+    else:
+        # Fallback sintético si no hay plantilla
+        layout_name = f"{target_sheet_num} - PLANTA"
+        try:
+            lay = doc.layouts.new(layout_name)
+        except:
+            lay = doc.layouts.get("Layout1")
+
+        lay.add_lwpolyline([(0, 0), (0.90, 0), (0.90, 0.60), (0, 0.60), (0, 0)], dxfattribs={"layer": "A-BORD"})
+        lay.add_lwpolyline([(0.02, 0.012), (0.882, 0.012), (0.882, 0.588), (0.02, 0.588), (0.02, 0.012)], dxfattribs={"layer": "A-BORD"})
+        lay.add_text("HERMOSILLO", dxfattribs={"layer": "A-TTLB", "height": 0.007, "color": colors.RED}).set_placement(
+            (0.816, 0.56), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        lay.add_text(target_sheet_num, dxfattribs={"layer": "A-TTLB", "height": 0.014}).set_placement(
+            (0.83, 0.036), align=TextEntityAlignment.MIDDLE_CENTER
+        )
+        try:
+            lay.add_viewport(
+                center=(0.35, 0.31),
+                size=(0.60, 0.49),
+                view_center_point=(w / 2.0, l / 2.0),
+                view_height=0.49 * scale_denom,
+                status=2,
+                dxfattribs={"layer": "VIEWPORT"}
+            )
+        except:
+            pass
+
+    # Guardar archivo CAD (DXF o conversión nativa DWG Autodesk)
+    if filepath.lower().endswith(".dwg"):
+        temp_dxf = os.path.join(tempfile.gettempdir(), f"temp_wh_{os.getpid()}_{hash(filepath) & 0xffff}.dxf")
+        doc.saveas(temp_dxf)
+
+        converted = convert_dxf_to_native_dwg(temp_dxf, filepath)
+        try:
+            if os.path.exists(temp_dxf):
+                os.remove(temp_dxf)
+        except:
+            pass
+
+        if not converted:
+            dxf_fallback = os.path.splitext(filepath)[0] + ".dxf"
+            doc.saveas(dxf_fallback)
+            return dxf_fallback
+        return filepath
+    else:
+        doc.saveas(filepath)
+        return filepath

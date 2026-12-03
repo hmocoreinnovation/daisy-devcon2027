@@ -1,0 +1,54 @@
+{
+  "name": "Nave Estándar Precast 12×15m",
+  "description": "Prototipo estándar con sistema Precast, claros de 12×15m, 10 bahías en X, 4 en Y. Altura libre 10m con armaduras estructurales.",
+  "created_at": "2026-10-27 13:15",
+  "wall_system": "Precast",
+  "selected_wall_type": "Basic Wall: HMO_PRECAST_8\"",
+  "walls_per_bay": 1,
+  "num_bays_x": 10,
+  "bay_spacing_x": 12.0,
+  "front_grid_offset": 0.4572,
+  "num_bays_y": 4,
+  "bay_spacing_y": 15.0,
+  "lateral_grid_offset": 0.0,
+  "clear_height": 10.0,
+  "slope_percent": 5.0,
+  "parapet_height": 1.2,
+  "roof_type_shape": "Dos Aguas",
+  "roof_structural_system": "Armaduras + Joist",
+  "selected_primary_col": "HMO_HSS_COLUMN: HSS_0.50m",
+  "selected_secundary_col": "HMO_IPR_COLUMN: IPR_0.40m",
+  "selected_truss_framing": "HMO_ARMADURA_ESTRUCTURAL: ARMADURA_H=1.20m",
+  "selected_secondary_framing": "HMO_JOIST: JOIST_H=0.50m",
+  "selected_perimetral_framing": "HMO_POLIN C: POLIN C_H=0.15m",
+  "joist_spacing": 1.5,
+  "selected_roof_type": "Basic Roof: HMO_KR-18",
+  "selected_floor_type": "Floor: HMO_CONCRETE_HEAVY TRAFFIC_8\"",
+  "levels": [
+    {
+      "name": "NIVEL ANDEN",
+      "elevation": -1.2,
+      "splits_wall": false
+    },
+    {
+      "name": "NPT+0.00 - FLOOR PLAN",
+      "elevation": 0.0,
+      "splits_wall": false
+    },
+    {
+      "name": "ALTURA LIBRE",
+      "elevation": 10.0,
+      "splits_wall": false
+    },
+    {
+      "name": "NSC - ROOF PLAN",
+      "elevation": 11.5,
+      "splits_wall": false
+    },
+    {
+      "name": "NSM - NIVEL SUPERIOR MURO",
+      "elevation": 12.7,
+      "splits_wall": false
+    }
+  ]
+}

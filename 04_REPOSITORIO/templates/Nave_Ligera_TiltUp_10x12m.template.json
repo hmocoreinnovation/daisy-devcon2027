@@ -1,0 +1,54 @@
+{
+  "name": "Nave Ligera Tilt-Up 10×12m",
+  "description": "Prototipo modular para naves de almacenamiento y logística ligera con paneles de concreto Tilt-Up de 2 paneles por bahía.",
+  "created_at": "2026-10-27 13:15",
+  "wall_system": "Tilt up",
+  "selected_wall_type": "Basic Wall: HMO_TILT UP_7\"",
+  "walls_per_bay": 2,
+  "num_bays_x": 8,
+  "bay_spacing_x": 10.0,
+  "front_grid_offset": 0.4572,
+  "num_bays_y": 4,
+  "bay_spacing_y": 12.0,
+  "lateral_grid_offset": 0.0,
+  "clear_height": 9.5,
+  "slope_percent": 4.0,
+  "parapet_height": 1.0,
+  "roof_type_shape": "Dos Aguas",
+  "roof_structural_system": "Vigas IPR + Polín C",
+  "selected_primary_col": "HMO_HSS_COLUMN: HSS_0.50m",
+  "selected_secundary_col": "HMO_IPR_COLUMN: IPR_0.40m",
+  "selected_truss_framing": "HMO_ARMADURA_ESTRUCTURAL: ARMADURA_H=1.20m",
+  "selected_secondary_framing": "HMO_JOIST: JOIST_H=0.50m",
+  "selected_perimetral_framing": "HMO_POLIN C: POLIN C_H=0.15m",
+  "joist_spacing": 1.5,
+  "selected_roof_type": "Basic Roof: HMO_KR-18",
+  "selected_floor_type": "Floor: HMO_CONCRETE_HEAVY TRAFFIC_8\"",
+  "levels": [
+    {
+      "name": "NIVEL ANDEN",
+      "elevation": -1.2,
+      "splits_wall": false
+    },
+    {
+      "name": "NPT+0.00 - FLOOR PLAN",
+      "elevation": 0.0,
+      "splits_wall": false
+    },
+    {
+      "name": "ALTURA LIBRE",
+      "elevation": 9.5,
+      "splits_wall": false
+    },
+    {
+      "name": "NSC - ROOF PLAN",
+      "elevation": 10.7,
+      "splits_wall": false
+    },
+    {
+      "name": "NSM - NIVEL SUPERIOR MURO",
+      "elevation": 11.7,
+      "splits_wall": false
+    }
+  ]
+}

@@ -1,0 +1,324 @@
+{
+  "ProjectMetadata": {
+    "ProjectName": "HMO_Nave_Industrial_01",
+    "TemplateUsed": "HMO_Template_MTY_2026_V2.0.2.rte",
+    "UnitSystem": "Metric_Meters"
+  },
+  "Dimensions": {
+    "Width_X": 165.0,
+    "Length_Y": 75.0,
+    "NumBays_X": 11,
+    "NumBays_Y": 5,
+    "NumGrids_X": 12,
+    "NumGrids_Y": 6,
+    "BaySpacing_X": 15.0,
+    "BaySpacing_Y": 15.0,
+    "ClearHeight": 10.0,
+    "SlopePercent": 5.0,
+    "ParapetHeight": 0.6,
+    "GridOffsetLateral": 0.45,
+    "GridOffsetFront": 0.45,
+    "BaseLevelOffset": -1.2
+  },
+  "Grids": {
+    "X": [
+      {
+        "Name": "1",
+        "Coord": 0.0
+      },
+      {
+        "Name": "2",
+        "Coord": 15.0
+      },
+      {
+        "Name": "3",
+        "Coord": 30.0
+      },
+      {
+        "Name": "4",
+        "Coord": 45.0
+      },
+      {
+        "Name": "5",
+        "Coord": 60.0
+      },
+      {
+        "Name": "6",
+        "Coord": 75.0
+      },
+      {
+        "Name": "7",
+        "Coord": 90.0
+      },
+      {
+        "Name": "8",
+        "Coord": 105.0
+      },
+      {
+        "Name": "9",
+        "Coord": 120.0
+      },
+      {
+        "Name": "10",
+        "Coord": 135.0
+      },
+      {
+        "Name": "11",
+        "Coord": 150.0
+      },
+      {
+        "Name": "12",
+        "Coord": 165.0
+      }
+    ],
+    "Y": [
+      {
+        "Name": "A",
+        "Coord": 0.0
+      },
+      {
+        "Name": "B",
+        "Coord": 15.0
+      },
+      {
+        "Name": "C",
+        "Coord": 30.0
+      },
+      {
+        "Name": "D",
+        "Coord": 45.0
+      },
+      {
+        "Name": "E",
+        "Coord": 60.0
+      },
+      {
+        "Name": "F",
+        "Coord": 75.0
+      }
+    ]
+  },
+  "Levels": [
+    {
+      "Name": "NIVEL ANDEN",
+      "Elevation": -1.2,
+      "SplitsWall": false
+    },
+    {
+      "Name": "NPT+0.00 - FLOOR PLAN",
+      "Elevation": 0.0,
+      "SplitsWall": false
+    },
+    {
+      "Name": "ALTURA LIBRE",
+      "Elevation": 10.0,
+      "SplitsWall": false
+    },
+    {
+      "Name": "NSC - ROOF PLAN",
+      "Elevation": 13.075,
+      "SplitsWall": false
+    },
+    {
+      "Name": "NSM - NIVEL SUPERIOR MURO",
+      "Elevation": 13.675,
+      "SplitsWall": false
+    }
+  ],
+  "WallSystem": {
+    "ConstructiveSystem": "Tilt up",
+    "WallType": "Basic Wall: HMO_TILT UP_7\"",
+    "BaseLevel": "NIVEL ANDEN",
+    "TopLevel": "NSM - NIVEL SUPERIOR MURO",
+    "PiecesPerBay": 2,
+    "TiltUpJoint": 0.019,
+    "GroutThickness": 0.05,
+    "VerticalJoint": 0.019,
+    "HorizontalJoint": 0.0127,
+    "FrontGridOffset": 0.4572,
+    "LateralGridOffset": 0.4572,
+    "InteriorLevelsCount": 3
+  },
+  "Structure": {
+    "PrimaryColumnType": "HMO_HSS_COLUMN: HSS_0.50m",
+    "SecundaryColumnType": "",
+    "RoofStructuralSystem": "Armaduras + Joist",
+    "TrussFramingType": "HMO_ARMADURA_ESTRUCTURAL: ARMADURA_H=1.20m",
+    "MainBeamType": "HMO_IPR_BEAM: IPR_24x76",
+    "MainBeamDepth": 1.2,
+    "SecondaryFramingType": "HMO_JOIST: JOIST_H=0.50m",
+    "PerimetralFramingType": "HMO_POLIN C: POLIN C_H=0.15m",
+    "JoistSpacing": 1.2,
+    "SecondaryBeamDepth": 0.5,
+    "RoofType": "Basic Roof: HMO_KR-18",
+    "RoofLevel": "NSC - ROOF PLAN",
+    "ClearHeightLevel": "ALTURA LIBRE",
+    "FloorType": "Floor: HMO_CONCRETE PAVEMENT_6\"",
+    "JoistAngleWidth": 0.1,
+    "JoistAngleHeight": 0.1,
+    "Catwalk": {
+      "Modeled": false,
+      "Width": 0.6,
+      "Separation": 1.2,
+      "CentralAreaThreshold": 25000.0
+    }
+  },
+  "OpeningsAndDoors": {
+    "Docks": {
+      "Type": "HMO_SECTIONAL CURTAIN: Sectional curtain_9' x 10'",
+      "Count": 0,
+      "Spacing": 3.6,
+      "Facade": "Sur",
+      "StartOffset": 12.0
+    },
+    "EmergencyDoors": {
+      "Type": "HMO_METAL DOOR_SINGLE: 3' x 7'_Emergency",
+      "Count": 0,
+      "Facade": "Laterales (Poniente + Oriente)"
+    },
+    "RapidCurtains": {
+      "Type": "HMO_OHC DOOR: Rapid curtain_16' x 16'",
+      "Count": 0,
+      "Facade": "Sur"
+    },
+    "KnockOut": {
+      "Type": "HMO_KNOCK OUT: KO_9' x 10'",
+      "Count": 0,
+      "Facade": "Sur"
+    },
+    "Windows": {
+      "Type": "HMO_WINDOW SIMPLE: 1.00 x 1.00m_Simple",
+      "Count": 0,
+      "SillHeight": 4.5,
+      "Facade": "Norte"
+    },
+    "Louvers": {
+      "Type": "HMO_WINDOW LOUVER: 36\"x 48\"",
+      "Count": 0,
+      "SillHeight": 6.0,
+      "Facade": "Sur"
+    },
+    "Exhaust": {
+      "Type": "HMO_EXHAUST WALL: 3'-3-1/2\"_Wall",
+      "Count": 0,
+      "Facade": "Norte"
+    }
+  },
+  "Pluvials": {
+    "GutterType": "Gutter: HMO_GUTTER_25 x 25cm",
+    "GutterDepth": 0.35,
+    "BAPType": "HMO_DOWNSPOUT: 6\"x 6\""
+  },
+  "PlacedWallOpenings": [],
+  "FullSheetWallIds": [],
+  "ExteriorRooms": [],
+  "InteriorRooms": [],
+  "DrawingAnnotations": [],
+  "Earthwork": {
+    "FirmeType": "Concreto",
+    "FirmeThickness": 0.15,
+    "BaseThickness": 0.2,
+    "SubbaseThickness": 0.2,
+    "SubrasanteThickness": 0.3
+  },
+  "Foundation": {
+    "ActiveType": "isolated",
+    "Isolated": {
+      "Width_B": 2.5,
+      "Length_L": 2.5,
+      "Depth_H": 0.6,
+      "Elevation_Z": -1.5,
+      "HasPedestal": true,
+      "PedestalWidth": 0.6,
+      "PedestalLength": 0.6,
+      "PedestalHeight": 0.9,
+      "ConcreteGrade": "f'c = 250 kg/cm²"
+    },
+    "Piles": {
+      "Diameter": 0.6,
+      "Depth": 12.0,
+      "Count": 4,
+      "CapWidth": 2.2,
+      "CapLength": 2.2,
+      "CapDepth": 0.8
+    },
+    "Strip": {
+      "Width": 1.5,
+      "Depth": 0.4,
+      "Elevation_Z": -1.2,
+      "Alignment": "perimetral"
+    },
+    "ColumnFoundations": {},
+    "WallFoundation": {
+      "Modeled": false,
+      "Width": 1.2,
+      "Depth": 0.4,
+      "Elevation": -1.2,
+      "ConcreteGrade": "f'c = 250 kg/cm²"
+    }
+  },
+  "IsModeled": true,
+  "TracedPerimeterPoints": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      165.0,
+      0.0
+    ],
+    [
+      165.0,
+      75.0
+    ],
+    [
+      0.0,
+      75.0
+    ]
+  ],
+  "PlacedArchitecturalEntrances": [],
+  "FloorMode": "auto",
+  "CustomFloorPoints": [],
+  "Firmes": [
+    {
+      "id": "firme_1",
+      "name": "Firme 1 (Nave Principal)",
+      "floor_type": "Floor: HMO_CONCRETE PAVEMENT_6\"",
+      "thickness": 0.15,
+      "elevation": 0.0,
+      "points": [
+        [
+          165.0,
+          0.0
+        ],
+        [
+          165.0,
+          75.0
+        ],
+        [
+          0.0,
+          75.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "color": "#38BDF8",
+      "is_visible": true,
+      "is_custom_sketch": false
+    }
+  ],
+  "CalculatedMetrics": {
+    "area_m2": 12375.0,
+    "perimeter_m": 480.0,
+    "volume_m3": 123750.0,
+    "cols_count": 72,
+    "bays_x": 11,
+    "bays_y": 5,
+    "panels_count": 64,
+    "docks_count": 0,
+    "exterior_rooms_count": 0,
+    "exterior_rooms_total_area": 0
+  }
+}

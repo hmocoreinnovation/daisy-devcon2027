@@ -1,0 +1,170 @@
+{
+    "dimensiones": {
+        "holgura_offset_m": 0.5
+    },
+    "niveles": {
+        "nivel_cero_m": 0.0
+    },
+    "nave": {
+        "largo_default_m": 120.0,
+        "ancho_default_m": 60.0,
+        "clear_height_m": 10.0,
+        "altura_muelle_m": 1.2
+    },
+    "muros": {
+        "espesor_nominal_m": 0.18,
+        "restriccion_vano_lateral_m": 0.6,
+        "restriccion_entre_vanos_m": 0.6,
+        "tipos_muro": [
+            {
+                "nombre": "HMO_MURO_PRECOLADO_20cm",
+                "espesor_m": 0.2
+            },
+            {
+                "nombre": "HMO_MURO_TILT_UP_20cm",
+                "espesor_m": 0.2
+            },
+            {
+                "nombre": "HMO_MURO_TILT_UP_15cm",
+                "espesor_m": 0.15
+            },
+            {
+                "nombre": "HMO_MURO_BLOCK_20cm",
+                "espesor_m": 0.2
+            },
+            {
+                "nombre": "HMO_MURO_LAMINA_SANDWICH",
+                "espesor_m": 0.05
+            },
+            {
+                "nombre": "Generic - 200mm",
+                "espesor_m": 0.2
+            },
+            {
+                "nombre": "Generic - 150mm",
+                "espesor_m": 0.15
+            },
+            {
+                "nombre": "Basic Wall: HMO_TILT UP_7\"",
+                "espesor_m": 0.178
+            },
+            {
+                "nombre": "Basic Wall: HMO_TILT UP_8\"",
+                "espesor_m": 0.203
+            },
+            {
+                "nombre": "Basic Wall: HMO_TILT UP_9.25\"",
+                "espesor_m": 0.235
+            },
+            {
+                "nombre": "Basic Wall: HMO_BLOCK_6\"",
+                "espesor_m": 0.152
+            },
+            {
+                "nombre": "Basic Wall: HMO_BLOCK_8\"",
+                "espesor_m": 0.203
+            }
+        ]
+    },
+    "firmes": {
+        "tipo_firme_nave": "Floor: HMO_CONCRETE PAVEMENT_6\"",
+        "espesor_interior_m": 0.15,
+        "concreto_fc": "f'c = 250 kg/cm²",
+        "espaciamiento_juntas_m": 4.0,
+        "espesor_exterior_m": 0.18
+    },
+    "cubierta": {
+        "ancho_kr18_in": 18.0,
+        "ancho_galvalok_in": 24.0,
+        "ancho_tr101_cm": 100.8,
+        "ancho_rd915_cm": 91.5,
+        "ancho_kr18_m": 0.4572,
+        "ancho_galvalok_m": 0.6096,
+        "ancho_tr101_m": 1.008,
+        "ancho_rd915_m": 0.915,
+        "restriccion_paso_gato_m": 1.2,
+        "area_max_paso_gato_central_m2": 25000.0
+    },
+    "cimentacion": {
+        "profundidad_desplante_m": -1.5,
+        "capacidad_admisible_ton_m2": 20.0,
+        "peralte_zapata_m": 0.4,
+        "ancho_zapata_corrida_m": 0.8
+    },
+    "estructura": {
+        "separacion_joist_polin_m": 1.2,
+        "peralte_joist_polin_m": 0.5,
+        "tacon_apoyo_joist_m": 0.1,
+        "vigueta_joist": "HMO_JOIST: JOIST_H=0.50m",
+        "viga_polin_perimetral": "HMO_POLIN C: POLIN C_H=0.15m",
+        "longitud_max_col_secundaria_m": 6.0
+    },
+    "puertas": {
+        "puerta_emergencia_ancho_m": 1.2,
+        "puerta_emergencia_alto_m": 2.2,
+        "cortina_dock_ancho_m": 2.8,
+        "cortina_dock_alto_m": 3.2,
+        "cortina_rapida_ancho_m": 4.8,
+        "cortina_rapida_alto_m": 4.8,
+        "knockout_ancho_m": 2.8,
+        "knockout_alto_m": 3.2,
+        "dock_leveler_ancho_m": 1.83,
+        "dock_leveler_largo_m": 2.44,
+        "ventana_ancho_m": 1.5,
+        "ventana_alto_m": 1.2,
+        "ventana_antepecho_m": 4.5,
+        "extractor_ancho_m": 1.2,
+        "extractor_alto_m": 1.2,
+        "extractor_desplante_m": 5.5,
+        "restriccion_vano_lateral_m": 0.6,
+        "restriccion_entre_vanos_m": 0.6
+    },
+    "pluviales": {
+        "calibre_lamina": 22
+    },
+    "terracerias": {
+        "espesor_minimo_m": 0.05
+    },
+    "interiores": {
+        "oficinas": "#3B82F6",
+        "banos": "#06B6D4",
+        "mezzanine": "#8B5CF6",
+        "cuarto_electrico": "#F59E0B",
+        "bodega": "#64748B",
+        "cuarto_general": "#10B981"
+    },
+    "exteriores": {
+        "cuarto_general": "#10B981",
+        "cuarto_bombas_sci": "#EF4444",
+        "cuarto_bombas_hid": "#0284C7",
+        "cuarto_residuos": "#F97316",
+        "caseta": "#38BDF8",
+        "plataforma_tanque_sci": "#DC2626"
+    },
+    "accesos": {
+        "familia_id": "tenant_portal_corner",
+        "familia_nombre": "Acceso Corporativo Esquina - Tenant Portal Modern",
+        "esquina_emplazamiento": "Esquina Suroeste (SO) [Recomendado]",
+        "ancho_fachada_x_m": 12.0,
+        "retorno_fachada_y_m": 8.0,
+        "altura_total_portico_m": 11.5,
+        "vuelo_marquesina_m": 1.8,
+        "altura_libre_marquesina_m": 3.5,
+        "texto_rotulo_3d": "TENANT",
+        "color_marco_portico": "Azul Corporativo / Cobalto (#1E3A5F)",
+        "color_faldon_marquesina": "Antracita Compuesto (#1E293B)",
+        "iluminacion_led": "Activada (LED indirecta en faja y plafón)",
+        "logotipo_av": "Visible en pilar de acceso"
+    },
+    "dibujo": {
+        "escala_vistas": "1:150",
+        "diametro_burbuja_m": 0.8,
+        "estilo_acotacion": "Dual (Métrico + Imperial)",
+        "grosor_linea_mm": 0.35
+    },
+    "auto": {
+        "tolerancia_snap_m": 0.1,
+        "auto_ejes": "Activo (Automático)",
+        "auto_regenerar": "Activa"
+    }
+}
